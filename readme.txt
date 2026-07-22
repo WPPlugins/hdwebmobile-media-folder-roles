@@ -3,8 +3,8 @@ Contributors: htrxuan
 Donate link: https://paypal.me/htrxuan/20
 Tags: media, folders, permissions, roles, publishpress
 Requires at least: 5.8
-Tested up to: 6.9
-Stable tag: 1.1.3
+Tested up to: 7.0
+Stable tag: 1.1.4
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -28,6 +28,9 @@ Key Features:
 3. Go to Media > Folders to start organizing your library.
 
 == Changelog ==
+
+= 1.1.4 =
+* Confirmed compatibility with WordPress 7.0.
 
 = 1.1.3 =
 * Remove PHP session usage and switch selected-folder persistence to user meta.
