@@ -3,8 +3,8 @@ Contributors: htrxuan
 Donate link: https://paypal.me/htrxuan/20
 Tags: media, folders, permissions, roles, publishpress
 Requires at least: 5.8
-Tested up to: 7.0
-Stable tag: 1.1.4
+Tested up to: 7.2
+Stable tag: 1.1.5
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,13 +21,50 @@ Key Features:
 * Restrict media viewing and editing based on folder permissions.
 * Fully compatible with PublishPress Capabilities for advanced role management.
 
+= Enjoying this plugin? =
+If it helps your site, please consider [leaving an honest review on WordPress.org](https://wordpress.org/support/plugin/hdwebmobile-media-folder-roles/reviews/#new-post) -- it helps other WordPress users find it. Found a problem or have an idea? Please [open a support topic](https://wordpress.org/support/plugin/hdwebmobile-media-folder-roles/) first so it can be fixed.
+
+= Need help with your store? =
+This plugin is made by [HD Web Mobile](https://hdwebmobile.com/), a small WordPress and WooCommerce studio. If you'd like it set up or customised for your site, or your site has a speed, checkout or PHP update problem, there are [fixed-price fixes and custom work](https://hdwebmobile.com/pricing/). Questions about the plugin itself are always answered for free here in the support forum.
+
 == Installation ==
 
 1. Upload the `hdwebmobile-media-folder-roles` folder to the `/wp-content/plugins/` directory.
 2. Activate the plugin through the 'Plugins' menu in WordPress.
 3. Go to Media > Folders to start organizing your library.
 
+== How to Use ==
+
+= 1. Create your folders =
+Go to **Media > Folders** (Screenshot 3). This is a standard WordPress taxonomy screen — add a folder by name the same way you'd add a category, and optionally assign a **Parent Media Folder** to build a hierarchy (e.g. "Team Photos" under "Marketing").
+
+= 2. Set who can access each folder =
+Click into any folder to edit it and you'll see an **Allowed Roles** checklist (Screenshot 2) alongside the normal name/slug/parent/description fields. Tick every role that should be able to view and use media inside that folder — Administrators can always access everything regardless of what's ticked. Leaving every box unticked means only Administrators can see that folder's contents.
+
+= 3. Organize and browse from the Media Library =
+Open **Media > Library** and you'll see a **Folders** panel added to the left of the normal grid/list view (Screenshot 1). From here you can:
+
+* Click **New Folder** to create one without leaving the Library.
+* Drag and drop media items onto a folder in the sidebar to file them.
+* Click a folder to filter the grid down to just its contents; click **All Files** to clear the filter.
+* Use **Rename** / **Delete** above the folder tree while a folder is selected.
+
+= 4. What non-admin users see =
+Once you save role restrictions on a folder, any logged-in user whose role isn't on that folder's Allowed Roles list will simply not see that folder or its media in their own Media Library — the filtering happens automatically on both the classic list view and the AJAX-driven media grid/uploader, so it applies consistently everywhere media is selected (post editor, featured image, etc.).
+
+= 5. Using PublishPress Capabilities (optional) =
+If you also run PublishPress Capabilities, its more granular capability controls layer on top of this plugin's role-based folder access without any extra setup — this plugin doesn't require PublishPress Capabilities to work on its own.
+
+== Screenshots ==
+
+1. The Media Library with the Folders panel: browse, create, and drag-and-drop media between folders.
+2. Editing a folder's Allowed Roles — pick exactly which WordPress roles can see this folder's media.
+3. The Media > Folders management screen for creating folder hierarchies.
+
 == Changelog ==
+
+= 1.1.5 =
+* Confirmed compatibility with WordPress 7.1.
 
 = 1.1.4 =
 * Confirmed compatibility with WordPress 7.0.
