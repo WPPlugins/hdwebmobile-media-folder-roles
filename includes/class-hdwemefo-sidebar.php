@@ -100,20 +100,24 @@ class HDWEMEFO_Sidebar
             <div id="hdwemefo-sidebar">
                 <div class="hdwemefo-sidebar-header">
                     <span class="hdwemefo-brand">Folders</span>
+                    <?php if (current_user_can('hdwemefo_manage_folders')) : ?>
                     <button id="hdwemefo-add-folder" class="hdwemefo-btn-primary">
                         <span class="dashicons dashicons-category"></span>
                         <span class="dashicons dashicons-plus hdwemefo-plus-icon"></span>
                         <?php esc_html_e('New Folder', 'hdwebmobile-media-folder-roles'); ?>
                     </button>
+                    <?php endif; ?>
                 </div>
 
                 <div class="hdwemefo-sidebar-tools">
+                    <?php if (current_user_can('hdwemefo_manage_folders')) : ?>
                     <button id="hdwemefo-rename-folder" class="hdwemefo-tool-btn" disabled>
                         <span class="dashicons dashicons-edit"></span> <?php esc_html_e('Rename', 'hdwebmobile-media-folder-roles'); ?>
                     </button>
                     <button id="hdwemefo-delete-folder" class="hdwemefo-tool-btn" disabled>
                         <span class="dashicons dashicons-trash"></span> <?php esc_html_e('Delete', 'hdwebmobile-media-folder-roles'); ?>
                     </button>
+                    <?php endif; ?>
                     <span class="hdwemefo-icon-btn dashicons dashicons-editor-expand"></span>
                     <span class="hdwemefo-icon-btn dashicons dashicons-ellipsis"></span>
                 </div>
@@ -285,12 +289,18 @@ class HDWEMEFO_Sidebar
     {
         check_ajax_referer('hdwemefo_sidebar_nonce', 'nonce');
 
-        if (!current_user_can('upload_files')) {
+        // Creating, renaming and deleting folders changes them for every user, so it needs the
+        // folder-management capability (administrators by default), not just upload_files.
+        if (!current_user_can('hdwemefo_manage_folders')) {
             wp_send_json_error(array('message' => __('You are not allowed to create media folders.', 'hdwebmobile-media-folder-roles')), 403);
         }
 
         $name = isset($_POST['name']) ? sanitize_text_field(wp_unslash($_POST['name'])) : '';
         $parent = isset($_POST['parent']) ? intval($_POST['parent']) : 0;
+        $permissions = HDWEMEFO_Permissions::get_instance();
+        if ($parent < 0 || ($parent > 0 && !$permissions->user_can_use_folder($parent))) {
+            $parent = 0;
+        }
 
         if (empty($name)) {
             wp_send_json_error(__('Name cannot be empty', 'hdwebmobile-media-folder-roles'));
@@ -301,6 +311,13 @@ class HDWEMEFO_Sidebar
             wp_send_json_error($result->get_error_message());
         }
 
+        // A folder created by someone who does not bypass restrictions is opened to their own
+        // roles, so they can see and use what they just made (and no other role can, until an
+        // administrator changes it).
+        if (!current_user_can('hdwemefo_bypass_restrictions')) {
+            update_term_meta($result['term_id'], 'hdwemefo_allowed_roles', array_values((array) wp_get_current_user()->roles));
+        }
+
         wp_send_json_success(array('id' => $result['term_id'], 'name' => $name, 'parent' => $parent));
     }
 
@@ -308,7 +325,9 @@ class HDWEMEFO_Sidebar
     {
         check_ajax_referer('hdwemefo_sidebar_nonce', 'nonce');
 
-        if (!current_user_can('upload_files')) {
+        // Creating, renaming and deleting folders changes them for every user, so it needs the
+        // folder-management capability (administrators by default), not just upload_files.
+        if (!current_user_can('hdwemefo_manage_folders')) {
             wp_send_json_error(array('message' => __('You are not allowed to rename media folders.', 'hdwebmobile-media-folder-roles')), 403);
         }
 
@@ -317,6 +336,9 @@ class HDWEMEFO_Sidebar
 
         if (!$id || empty($name)) {
             wp_send_json_error(__('Invalid data', 'hdwebmobile-media-folder-roles'));
+        }
+        if (!HDWEMEFO_Permissions::get_instance()->user_can_use_folder($id)) {
+            wp_send_json_error(array('message' => __('You are not allowed to rename this folder.', 'hdwebmobile-media-folder-roles')), 403);
         }
 
         $result = wp_update_term($id, HDWEMEFO_TAXONOMY, array('name' => $name));
@@ -331,7 +353,9 @@ class HDWEMEFO_Sidebar
     {
         check_ajax_referer('hdwemefo_sidebar_nonce', 'nonce');
 
-        if (!current_user_can('upload_files')) {
+        // Creating, renaming and deleting folders changes them for every user, so it needs the
+        // folder-management capability (administrators by default), not just upload_files.
+        if (!current_user_can('hdwemefo_manage_folders')) {
             wp_send_json_error(array('message' => __('You are not allowed to delete media folders.', 'hdwebmobile-media-folder-roles')), 403);
         }
 
@@ -339,6 +363,9 @@ class HDWEMEFO_Sidebar
 
         if (!$id) {
             wp_send_json_error(__('Invalid ID', 'hdwebmobile-media-folder-roles'));
+        }
+        if (!HDWEMEFO_Permissions::get_instance()->user_can_use_folder($id)) {
+            wp_send_json_error(array('message' => __('You are not allowed to delete this folder.', 'hdwebmobile-media-folder-roles')), 403);
         }
 
         $result = wp_delete_term($id, HDWEMEFO_TAXONOMY);
@@ -362,6 +389,18 @@ class HDWEMEFO_Sidebar
 
         if (empty($media_ids) || $folder_id === -1) {
             wp_send_json_error(__('Invalid parameters', 'hdwebmobile-media-folder-roles'));
+        }
+
+        $permissions = HDWEMEFO_Permissions::get_instance();
+        if ($folder_id > 0 && !$permissions->user_can_use_folder($folder_id)) {
+            wp_send_json_error(array('message' => __('You are not allowed to use this folder.', 'hdwebmobile-media-folder-roles')), 403);
+        }
+
+        $media_ids = array_slice(array_unique(array_filter($media_ids)), 0, 500);
+        foreach ($media_ids as $media_id) {
+            if (!$permissions->user_can_move_attachment($media_id)) {
+                wp_send_json_error(array('message' => __('You are not allowed to move one or more of these files.', 'hdwebmobile-media-folder-roles')), 403);
+            }
         }
 
         foreach ($media_ids as $media_id) {
