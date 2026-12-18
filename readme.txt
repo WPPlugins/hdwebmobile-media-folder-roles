@@ -4,7 +4,7 @@ Donate link: https://paypal.me/htrxuan/20
 Tags: media folders, media library, file manager, folder permissions, user roles
 Requires at least: 5.8
 Tested up to: 7.2
-Stable tag: 1.1.7
+Stable tag: 1.1.8
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -80,6 +80,10 @@ If you use a role editor plugin, you can give the `hdwemefo_manage_folders` capa
 
 == Changelog ==
 
+= 1.1.8 =
+* Fix: folders, their role permissions and their files are now carried over correctly from versions 1.1.2 and older. The migration also runs again on sites where 1.1.7 skipped it.
+* Security: folder names are escaped in the media sidebar.
+
 = 1.1.7 =
 * New Settings > Media Folder Roles page that lists other plugins by the same author. Folder permissions are still set on each folder's edit screen.
 
@@ -108,6 +112,9 @@ If you use a role editor plugin, you can give the `hdwemefo_manage_folders` capa
 * Initial release with branding update and hdwemefo_ prefix.
 
 == Upgrade Notice ==
+
+= 1.1.8 =
+Restores folders and role permissions from very old versions, and escapes folder names. Recommended for all users.
 
 = 1.1.7 =
 Adds a small Settings page; no change to folder permissions.

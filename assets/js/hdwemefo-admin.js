@@ -225,6 +225,8 @@ jQuery(document).ready(function ($) {
         renderFolders: function () {
             const $container = $('#hdwemefo-custom-folders');
 
+            const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
             const buildTree = (parentId) => {
                 let html = '<ul>';
                 const children = this.folders.filter(f => f.parent == parentId);
@@ -234,12 +236,12 @@ jQuery(document).ready(function ($) {
                     const isExpanded = this.expandedFolders.includes(folder.id);
 
                     html += `
-                    <li data-id="${folder.id}" class="hdwemefo-folder-item ${this.selectedFolder == folder.id ? 'active' : ''}">
+                    <li data-id="${esc(folder.id)}" class="hdwemefo-folder-item ${this.selectedFolder == folder.id ? 'active' : ''}">
                         <div class="hdwemefo-folder-row">
                             ${hasChildren ? `<span class="hdwemefo-toggle dashicons ${isExpanded ? 'dashicons-arrow-down-alt2' : 'dashicons-arrow-right-alt2'}"></span>` : '<span class="hdwemefo-no-toggle"></span>'}
                             <span class="dashicons dashicons-category"></span>
-                            <span class="hdwemefo-folder-name" title="${folder.name}">${folder.name}</span>
-                            <span class="hdwemefo-count">${folder.count}</span>
+                            <span class="hdwemefo-folder-name" title="${esc(folder.name)}">${esc(folder.name)}</span>
+                            <span class="hdwemefo-count">${esc(folder.count)}</span>
                         </div>
                         ${hasChildren && isExpanded ? buildTree(folder.id) : ''}
                     </li>`;

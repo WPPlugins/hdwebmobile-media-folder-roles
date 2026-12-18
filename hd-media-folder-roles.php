@@ -4,7 +4,7 @@
  * Plugin Name: HDWebmobile Media Folder Roles
  * Plugin URI: https://hdwebmobile.com/plugins/hdwebmobile-media-folder-roles/
  * Description: Organize the Media Library into folders and restrict folder access by user role.
- * Version: 1.1.7
+ * Version: 1.1.8
  * Author: htrxuan - Han Tran
  * Author URI: https://hdwebmobile.com/
  * License: GPLv2 or later
@@ -62,7 +62,7 @@ final class HDWEMEFO_Core
      */
     private function define_constants()
     {
-        define('HDWEMEFO_VERSION', '1.1.7');
+        define('HDWEMEFO_VERSION', '1.1.8');
         define('HDWEMEFO_PLUGIN_DIR', plugin_dir_path(__FILE__));
         define('HDWEMEFO_PLUGIN_URL', plugin_dir_url(__FILE__));
         define('HDWEMEFO_TAXONOMY', 'hdwemefo_media_folder');
@@ -83,7 +83,7 @@ final class HDWEMEFO_Core
      */
     private function init_hooks()
     {
-        add_action('init', array($this, 'maybe_migrate_legacy_taxonomy'), 5);
+        add_action('init', array($this, 'maybe_migrate_legacy_taxonomy'), 20); // after register_taxonomy (10).
         add_action('init', array($this, 'register_taxonomy'));
         add_filter('plugin_action_links_' . plugin_basename(__FILE__), array($this, 'add_action_links'));
         add_action('admin_notices', array($this, 'render_media_folder_notice'));
@@ -171,30 +171,33 @@ final class HDWEMEFO_Core
     }
 
     /**
-     * One-time migration from legacy generic taxonomy key to prefixed key.
+     * One-time migration from the legacy generic taxonomy key (1.1.2 and older) to the
+     * prefixed key. The legacy taxonomy is no longer registered, so get_terms() would fail
+     * with invalid_taxonomy: read the legacy rows directly. Idempotent (folders are matched
+     * by slug, files are appended), so it is safe to run again on sites where the 1.1.7
+     * migration marked itself done without moving anything.
      */
     public function maybe_migrate_legacy_taxonomy()
     {
-        if (get_option('hdwemefo_taxonomy_migrated')) {
+        if (get_option('hdwemefo_legacy_migrated') || !taxonomy_exists(HDWEMEFO_TAXONOMY)) {
             return;
         }
 
+        global $wpdb;
         $legacy_taxonomy = 'media_folder';
-        if ($legacy_taxonomy === HDWEMEFO_TAXONOMY) {
-            update_option('hdwemefo_taxonomy_migrated', HDWEMEFO_VERSION, false);
-            return;
-        }
 
-        // We don't register the legacy taxonomy name anymore to avoid compliance flags.
-        // If it was used in an older version, the terms should still be in the database.
-
-        $legacy_terms = get_terms(array(
-            'taxonomy' => $legacy_taxonomy,
-            'hide_empty' => false,
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one-time migration of an unregistered taxonomy.
+        $legacy_terms = $wpdb->get_results($wpdb->prepare(
+            "SELECT t.term_id, t.name, t.slug, tt.term_taxonomy_id, tt.parent, tt.description
+             FROM {$wpdb->terms} t
+             INNER JOIN {$wpdb->term_taxonomy} tt ON tt.term_id = t.term_id
+             WHERE tt.taxonomy = %s
+             ORDER BY tt.parent ASC, t.term_id ASC",
+            $legacy_taxonomy
         ));
 
-        if (is_wp_error($legacy_terms) || empty($legacy_terms)) {
-            update_option('hdwemefo_taxonomy_migrated', HDWEMEFO_VERSION, false);
+        if (empty($legacy_terms)) {
+            update_option('hdwemefo_legacy_migrated', HDWEMEFO_VERSION, false);
             return;
         }
 
@@ -202,7 +205,6 @@ final class HDWEMEFO_Core
 
         foreach ($legacy_terms as $legacy_term) {
             $new_term_id = 0;
-
             $existing = get_term_by('slug', $legacy_term->slug, HDWEMEFO_TAXONOMY);
             if ($existing && !is_wp_error($existing)) {
                 $new_term_id = (int) $existing->term_id;
@@ -211,69 +213,52 @@ final class HDWEMEFO_Core
                     'slug' => $legacy_term->slug,
                     'description' => $legacy_term->description,
                 ));
-
                 if (is_wp_error($created)) {
                     if ('term_exists' === $created->get_error_code()) {
-                        $existing_id = (int) $created->get_error_data('term_exists');
-                        $new_term_id = $existing_id > 0 ? $existing_id : 0;
+                        $new_term_id = (int) $created->get_error_data('term_exists');
                     }
                 } else {
                     $new_term_id = (int) $created['term_id'];
                 }
             }
-
             if ($new_term_id <= 0) {
                 continue;
             }
+            $term_id_map[(int) $legacy_term->term_id] = $new_term_id;
 
-            $legacy_term_id = (int) $legacy_term->term_id;
-            $term_id_map[$legacy_term_id] = $new_term_id;
-
-            $all_meta = get_term_meta($legacy_term_id);
-            if (!empty($all_meta) && is_array($all_meta)) {
-                foreach ($all_meta as $meta_key => $meta_values) {
-                    delete_term_meta($new_term_id, $meta_key);
-                    foreach ((array) $meta_values as $meta_value) {
-                        add_term_meta($new_term_id, $meta_key, maybe_unserialize($meta_value));
-                    }
+            // Role list: legacy key hdmfr_allowed_roles, current key hdwemefo_allowed_roles.
+            if ('' === get_term_meta($new_term_id, 'hdwemefo_allowed_roles', true)) {
+                $roles = get_term_meta((int) $legacy_term->term_id, 'hdmfr_allowed_roles', true);
+                if (is_array($roles) && !empty($roles)) {
+                    update_term_meta($new_term_id, 'hdwemefo_allowed_roles', array_values(array_map('sanitize_key', $roles)));
                 }
             }
         }
 
         foreach ($legacy_terms as $legacy_term) {
-            $legacy_term_id = (int) $legacy_term->term_id;
-            if (!isset($term_id_map[$legacy_term_id])) {
-                continue;
+            $legacy_id = (int) $legacy_term->term_id;
+            $legacy_parent = (int) $legacy_term->parent;
+            if (isset($term_id_map[$legacy_id]) && $legacy_parent > 0 && isset($term_id_map[$legacy_parent])) {
+                wp_update_term($term_id_map[$legacy_id], HDWEMEFO_TAXONOMY, array('parent' => $term_id_map[$legacy_parent]));
             }
-
-            $new_parent_id = 0;
-            $legacy_parent_id = (int) $legacy_term->parent;
-            if ($legacy_parent_id > 0 && isset($term_id_map[$legacy_parent_id])) {
-                $new_parent_id = $term_id_map[$legacy_parent_id];
-            }
-
-            wp_update_term($term_id_map[$legacy_term_id], HDWEMEFO_TAXONOMY, array(
-                'parent' => $new_parent_id,
-            ));
         }
 
         foreach ($legacy_terms as $legacy_term) {
-            $legacy_term_id = (int) $legacy_term->term_id;
-            if (!isset($term_id_map[$legacy_term_id])) {
+            $legacy_id = (int) $legacy_term->term_id;
+            if (!isset($term_id_map[$legacy_id])) {
                 continue;
             }
-
-            $object_ids = get_objects_in_term($legacy_term_id, $legacy_taxonomy);
-            if (is_wp_error($object_ids) || empty($object_ids)) {
-                continue;
-            }
-
-            foreach ($object_ids as $object_id) {
-                wp_set_object_terms((int) $object_id, array($term_id_map[$legacy_term_id]), HDWEMEFO_TAXONOMY, true);
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one-time migration of an unregistered taxonomy.
+            $object_ids = $wpdb->get_col($wpdb->prepare(
+                "SELECT object_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id = %d",
+                (int) $legacy_term->term_taxonomy_id
+            ));
+            foreach ((array) $object_ids as $object_id) {
+                wp_set_object_terms((int) $object_id, array($term_id_map[$legacy_id]), HDWEMEFO_TAXONOMY, true);
             }
         }
 
-        update_option('hdwemefo_taxonomy_migrated', HDWEMEFO_VERSION, false);
+        update_option('hdwemefo_legacy_migrated', HDWEMEFO_VERSION, false);
     }
 
     /**
